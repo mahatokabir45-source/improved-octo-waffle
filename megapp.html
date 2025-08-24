@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Smart Ledger — Company Finance (Local)</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+  :root{
+    --bg:#f6f7fb;--fg:#0f172a;--card:#ffffff;--muted:#6b7280;--primary:#0d6efd;--danger:#ef4444;--ok:#10b981;
+    --shadow:0 6px 18px rgba(0,0,0,.08)
+  }
+  [data-theme="dark"]{
+    --bg:#0b1220;--fg:#e5e7eb;--card:#0f172a;--muted:#94a3b8;--primary:#60a5fa;--danger:#f87171;--ok:#34d399;
+    --shadow:0 6px 18px rgba(0,0,0,.45)
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif}
+  .wrap{max-width:1200px;margin:24px auto;padding:16px}
+  .card{background:var(--card);border-radius:14px;box-shadow:var(--shadow);padding:16px;margin-bottom:16px}
+  h1,h2{margin:8px 0 12px;text-align:center}
+  .grid{display:grid;gap:12px}
+  .grid.cols-3{grid-template-columns:repeat(3,1fr)}
+  .grid.cols-2{grid-template-columns:repeat(2,1fr)}
+  .grid.cols-4{grid-template-columns:repeat(4,1fr)}
+  @media (max-width:1000px){.grid.cols-4{grid-template-columns:repeat(2,1fr)}}
+  @media (max-width:780px){.grid.cols-3{grid-template-columns:1fr 1fr}}
+  @media (max-width:640px){.grid.cols-3,.grid.cols-2,.grid.cols-4{grid-template-columns:1fr}}
+  input,select,button,textarea{width:100%;padding:10px 12px;border-radius:10px;border:1px solid #e5e7eb;background:transparent;color:var(--fg);outline:none}
+  [data-theme="dark"] input,[data-theme="dark"] select,[data-theme="dark"] textarea{border-color:#243044}
+  button{background:var(--primary);border:none;color:#fff;cursor:pointer;font-weight:600}
+  button.secondary{background:transparent;color:var(--fg);border:1px solid #e5e7eb}
+  button.ghost{background:transparent;border:none;color:var(--primary)}
+  button.danger{background:var(--danger)}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .stat{display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px;padding:16px;border-radius:12px;background:rgba(0,0,0,.03)}
+  .note{color:var(--muted);font-size:12px}
+  .hdr{display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .hidden{display:none!important}
+  .pill{padding:4px 8px;border-radius:999px;background:rgba(0,0,0,.06);font-size:12px}
+  ul.tx{list-style:none;margin:0;padding:0}
+  ul.tx li{display:grid;grid-template-columns:1fr auto auto auto;gap:8px;align-items:center;padding:10px;border-bottom:1px solid rgba(0,0,0,.06)}
+  .income{color:var(--ok)} .expense{color:var(--danger)}
+  .sidebar{display:grid;gap:12px}
+  .account{display:flex;justify-content:space-between;gap:8px;align-items:center;border:1px dashed rgba(0,0,0,.1);padding:8px;border-radius:10px}
+  .active{outline:2px solid var(--primary)}
+  .toast{position:fixed;bottom:16px;right:16px;background:#111827;color:#fff;padding:10px 12px;border-radius:10px;opacity:.96}
+  .bar{height:1px;background:rgba(0,0,0,.08);margin:12px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- AUTH -->
+  <div id="auth" class="card">
+    <div class="hdr">
+      <h2>🔐 Smart Ledger — Sign in</h2>
+      <span class="note">Local-only demo (no server). Data is stored in your browser.</span>
+    </div>
+    <div class="grid cols-2" style="gap:24px">
+      <!-- Sign Up -->
+      <form id="signupForm" class="card" style="padding:24px;background:#f0f9ff22;border-radius:16px">
+        <h3 style="text-align:center;">Create Account</h3>
+        <input id="suName" placeholder="Full name" required />
+        <input id="suEmail" placeholder="Email" type="email" required />
+        <input id="suPass" type="password" placeholder="Password" required />
+        <select id="suRole">
+          <option value="admin">Admin (owner)</option>
+          <option value="manager">Manager</option>
+          <option value="employee">Employee</option>
+        </select>
+        <button type="submit">Sign Up</button>
+        <p class="note" style="text-align:center;margin-top:8px">
+          Already have an account?
+          <button id="showLoginBtn" type="button" class="ghost">Log in</button>
+        </p>
+      </form>
+
+      <!-- Login -->
+      <form id="loginForm" class="card" style="padding:24px;background:#fff7ed22;border-radius:16px;display:none">
+        <h3 style="text-align:center;">Login</h3>
+        <input id="liEmail" placeholder="Email" type="email" required />
+        <input id="liPass" type="password" placeholder="Password" required />
+        <button type="submit">Login</button>
+        <p class="note" style="text-align:center;margin-top:8px">
+          New here?
+          <button id="showSignupBtn" type="button" class="ghost">Create an account</button>
+        </p>
+      </form>
+    </div>
+  </div>
+
+  <!-- APP -->
+  <div id="app" class="hidden">
+    <!-- Top bar -->
+    <div class="card hdr">
+      <div class="row">
+        <h1 style="margin:0">📊 Smart Ledger</h1>
+        <span id="userBadge" class="pill"></span>
+        <span id="roleBadge" class="pill"></span>
+      </div>
+      <div class="row">
+        <button id="themeBtn" class="secondary" type="button">Toggle Theme</button>
+        <button id="backupBtn" class="secondary" type="button">Export JSON</button>
+        <label class="secondary" style="display:inline-flex;align-items:center;padding:10px 12px;border-radius:10px;cursor:pointer">
+          Import JSON <input id="importFile" type="file" class="hidden" />
+        </label>
+        <button id="logoutBtn" class="secondary" type="button">Logout</button>
+      </div>
+    </div>
+
+    <!-- Layout -->
+    <div class="grid cols-3">
+      <!-- Sidebar: Accounts & Categories -->
+      <div class="sidebar">
+        <div class="card">
+          <h3>🏦 Accounts</h3>
+          <div id="accounts"></div>
+          <div class="bar"></div>
+          <div class="row">
+            <input id="accName" placeholder="New account name" />
+            <input id="accCurrency" placeholder="Currency" value="USD" />
+            <button id="addAccBtn" type="button">Add</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>🏷️ Categories</h3>
+          <div id="catList" class="row"></div>
+          <div class="bar"></div>
+          <div class="row">
+            <input id="newCategory" placeholder="Category name" />
+            <input id="newCategoryColor" type="color" value="#36A2EB" />
+            <button id="addCatBtn" type="button">Add</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>👤 Profile & Settings</h3>
+          <div class="row">
+            <input id="profName" placeholder="Name" />
+            <input id="profEmail" placeholder="Email" type="email" />
+          </div>
+          <div class="row">
+            <select id="profRole">
+              <option value="admin">Admin</option>
+              <option value="manager">Manager</option>
+              <option value="employee">Employee</option>
+            </select>
+            <button id="saveProfileBtn" type="button">Save</button>
+          </div>
+          <div class="row">
+            <input id="budgetInput" type="number" placeholder="Monthly Budget (active account)" />
+            <button id="setBudgetBtn" type="button">Set</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Main -->
+      <div class="grid cols-2" style="grid-column:span 2">
+        <div class="grid cols-3">
+          <div class="card stat">Income: <span id="totalIncome" style="margin-left:6px;font-weight:900">$0.00</span></div>
+          <div class="card stat">Expenses: <span id="totalExpenses" style="margin-left:6px;font-weight:900">$0.00</span></div>
+          <div class="card stat">Balance: <span id="balance" style="margin-left:6px;font-weight:900">$0.00</span></div>
+        </div>
+
+        <div class="grid cols-3">
+          <div class="card stat">This Month Income: <span id="mIncome" style="margin-left:6px;font-weight:900">$0.00</span></div>
+          <div class="card stat">This Month Expenses: <span id="mExpenses" style="margin-left:6px;font-weight:900">$0.00</span></div>
+          <div class="card stat">This Month Balance: <span id="mBalance" style="margin-left:6px;font-weight:900">$0.00</span></div>
+        </div>
+
+        <div class="card">
+          <h3>➕ Add Transaction</h3>
+          <div class="grid cols-2">
+            <input id="desc" placeholder="Description" />
+            <input id="amount" type="number" placeholder="Amount" />
+          </div>
+          <div class="grid cols-4">
+            <select id="type"><option value="income">Income</option><option value="expense">Expense</option></select>
+            <input id="category" placeholder="Category (or pick)" list="catDatalist" />
+            <datalist id="catDatalist"></datalist>
+            <input id="date" type="date" />
+            <select id="accSelect"></select>
+          </div>
+          <div class="row">
+            <button id="addBtn" type="button">Add</button>
+            <input id="searchFilter" placeholder="Search (desc/category)" />
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>🧠 AI Insights</h3>
+          <ul id="aiList" style="margin:0;padding-left:18px"></ul>
+          <p class="note">Heuristics only (local). For real ML, connect a backend later.</p>
+        </div>
+
+        <div class="card" style="grid-column:span 2">
+          <h3>Transactions</h3>
+          <ul id="transactions" class="tx"></ul>
+        </div>
+
+        <div class="grid cols-3" style="grid-column:span 2">
+          <div class="card"><canvas id="expenseChart" height="220"></canvas></div>
+          <div class="card"><canvas id="incomeExpenseChart" height="220"></canvas></div>
+          <div class="card"><canvas id="balanceChart" height="220"></canvas></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+<script>
+/* ========= Helpers & Storage ========= */
+const $ = id => document.getElementById(id);
+const todayStr = () => new Date().toISOString().split('T')[0];
+const fmt = (n, cur='USD') => new Intl.NumberFormat(undefined,{style:'currency',currency:cur}).format(+n||0);
+const toast = (t, e) => { const n=$('toast'); n.textContent = t + (e? ' — '+e : ''); n.classList.remove('hidden'); setTimeout(()=>n.classList.add('hidden'), 2000); };
+const genId = () => 'id-'+Math.random().toString(36).slice(2,10);
+
+const DB_KEY_USERS = 'sl_users';
+const DB_KEY_SESSION = 'sl_session';
+const readUsers = () => JSON.parse(localStorage.getItem(DB_KEY_USERS)||'{}');
+const writeUsers = (u) => localStorage.setItem(DB_KEY_USERS, JSON.stringify(u));
+const readSession = () => JSON.parse(localStorage.getItem(DB_KEY_SESSION)||'null');
+const writeSession = (s) => localStorage.setItem(DB_KEY_SESSION, JSON.stringify(s));
+const clearSession = () => localStorage.removeItem(DB_KEY_SESSION);
+
+/* ========= In-Memory ========= */
+let users = readUsers();
+let session = readSession(); // {email}
+
+/* ========= Auth UI Toggle ========= */
+const signupForm = $('signupForm'), loginForm=$('loginForm');
+$('showLoginBtn').onclick = ()=>{ signupForm.style.display='none'; loginForm.style.display='block'; };
+$('showSignupBtn').onclick = ()=>{ loginForm.style.display='none'; signupForm.style.display='block'; };
+
+/* ========= Auth Handlers ========= */
+signupForm.addEventListener('submit', e=>{
+  e.preventDefault();
+  const name = $('suName').value.trim();
+  const email = $('suEmail').value.trim().toLowerCase();
+  const pass = $('suPass').value;
+  const role = $('suRole').value;
+  if(!name||!email||!pass) return toast('Fill all fields');
+  if(users[email]) return toast('User already exists');
+  users[email] = {
+    password: pass, // local demo only (plain). Do NOT use in production.
+    profile: {name, email, role, theme:'light'},
+    data: {
+      accounts: [{id:genId(), name:'Main', currency:'USD', budget:0}],
+      categories: [{name:'General', color:'#FF6384'}],
+      transactions: [] // {id, desc, amount, type, category, date, accountId}
+    },
+    ui: {activeAccount:null}
+  };
+  writeUsers(users);
+  toast('Account created', 'Login to continue');
+  signupForm.reset();
+  signupForm.style.display='none'; loginForm.style.display='block';
+});
+
+loginForm.addEventListener('submit', e=>{
+  e.preventDefault();
+  const email = $('liEmail').value.trim().toLowerCase();
+  const pass = $('liPass').value;
+  if(!users[email] || users[email].password !== pass){ toast('Invalid credentials'); return; }
+  session = {email}; writeSession(session);
+  $('auth').classList.add('hidden');
+  $('app').classList.remove('hidden');
+  renderAll();
+});
+
+$('logoutBtn').onclick = ()=>{
+  clearSession(); session=null;
+  $('app').classList.add('hidden');
+  $('auth').classList.remove('hidden');
+};
+
+/* ========= Current User Helpers ========= */
+const getUser = ()=> session ? users[session.email] : null;
+const saveUser = ()=> { users[session.email] = getUser(); writeUsers(users); };
+
+/* ========= Theme ========= */
+const applyTheme = ()=>{
+  const u = getUser(); if(!u) return;
+  document.documentElement.setAttribute('data-theme', u.profile.theme==='dark'?'dark':'light');
+};
+$('themeBtn').onclick = ()=>{
+  const u = getUser(); if(!u) return;
+  u.profile.theme = (u.profile.theme==='dark')?'light':'dark';
+  saveUser(); applyTheme();
+};
+
+/* ========= Accounts ========= */
+function renderAccounts(){
+  const u=getUser(); const wrap=$('accounts'); wrap.innerHTML='';
+  const accounts = u.data.accounts;
+  if(!u.ui.activeAccount) u.ui.activeAccount = accounts[0]?.id || null;
+
+  accounts.forEach(ac=>{
+    const div = document.createElement('div');
+    div.className = 'account'+(u.ui.activeAccount===ac.id?' active':'');
+    div.innerHTML = `<div><strong>${ac.name}</strong><div class="note">${ac.currency} • Budget ${fmt(ac.budget||0, ac.currency)}</div></div>`;
+    const right = document.createElement('div'); right.className='row';
+    const sel = document.createElement('button'); sel.textContent='Open'; sel.className='secondary';
+    sel.onclick=()=>{u.ui.activeAccount=ac.id; saveUser(); renderAll();};
+    const del = document.createElement('button'); del.textContent='×'; del.className='danger';
+    del.onclick=()=>{
+      if(!confirm('Delete account (and its transactions)?')) return;
+      // remove tx for that account
+      u.data.transactions = u.data.transactions.filter(t=>t.accountId!==ac.id);
+      u.data.accounts = u.data.accounts.filter(a=>a.id!==ac.id);
+      if(u.ui.activeAccount===ac.id) u.ui.activeAccount = u.data.accounts[0]?.id || null;
+      saveUser(); renderAll();
+    };
+    right.append(sel,del); div.appendChild(right); wrap.appendChild(div);
+  });
+
+  $('addAccBtn').onclick = ()=>{
+    const name = $('accName').value.trim();
+    const currency = $('accCurrency').value.trim()||'USD';
+    if(!name) return toast('Enter account name');
+    const id = genId();
+    u.data.accounts.push({id, name, currency, budget:0});
+    if(!u.ui.activeAccount) u.ui.activeAccount=id;
+    $('accName').value=''; saveUser(); renderAll();
+  };
+
+  // account select in Add Transaction
+  const sel = $('accSelect'); sel.innerHTML='';
+  accounts.forEach(a=>{
+    const o=document.createElement('option'); o.value=a.id; o.textContent=a.name;
+    if(a.id===u.ui.activeAccount) o.selected=true; sel.appendChild(o);
+  });
+}
+
+/* ========= Categories ========= */
+function renderCategories(){
+  const u=getUser(); const wrap=$('catList'); wrap.innerHTML='';
+  const cats=u.data.categories;
+  cats.forEach((c,i)=>{
+    const item = document.createElement('div'); item.className='row';
+    const tag = document.createElement('span'); tag.className='pill'; tag.textContent=c.name; tag.style.border=`2px solid ${c.color}`;
+    const del = document.createElement('button'); del.textContent='×'; del.className='danger'; del.style.width='42px';
+    del.onclick=()=>{ cats.splice(i,1); saveUser(); renderCategories(); renderTransactions(); renderCharts(); renderAI(); };
+    item.append(tag,del); wrap.appendChild(item);
+  });
+  $('addCatBtn').onclick=()=>{
+    const name=$('newCategory').value.trim(); const color=$('newCategoryColor').value;
+    if(!name) return toast('Enter category'); cats.push({name, color});
+    $('newCategory').value=''; saveUser(); renderCategories(); renderTransactions(); renderCharts(); renderAI();
+  };
+  // datalist for quick pick
+  const dl=$('catDatalist'); dl.innerHTML=''; cats.forEach(c=>{const o=document.createElement('option'); o.value=c.name; dl.appendChild(o);});
+}
+
+/* ========= Profile / Settings ========= */
+function renderProfile(){
+  const u=getUser(); if(!u) return;
+  $('userBadge').textContent = u.profile.name;
+  $('roleBadge').textContent = u.profile.role;
+  $('profName').value = u.profile.name;
+  $('profEmail').value = u.profile.email;
+  $('profRole').value = u.profile.role;
+  $('setBudgetBtn').onclick = ()=>{
+    const ac = u.data.accounts.find(a=>a.id===u.ui.activeAccount); if(!ac) return;
+    const val = +$('budgetInput').value || 0; ac.budget = val; saveUser(); renderAll();
+  };
+}
+$('saveProfileBtn').onclick = ()=>{
+  const u=getUser(); if(!u) return;
+  u.profile.name = $('profName').value.trim() || u.profile.name;
+  u.profile.email = $('profEmail').value.trim().toLowerCase() || u.profile.email;
+  u.profile.role = $('profRole').value;
+  saveUser(); renderProfile(); toast('Profile saved');
+};
+
+/* ========= Transactions ========= */
+$('addBtn').onclick = ()=>{
+  const u=getUser(); if(!u) return;
+  const desc=$('desc').value.trim();
+  const amount=parseFloat($('amount').value);
+  const type=$('type').value;
+  const cat=$('category').value.trim() || 'General';
+  const date=$('date').value || todayStr();
+  const accountId=$('accSelect').value || u.ui.activeAccount;
+  if(!desc || !amount || isNaN(amount) || !accountId) return toast('Enter valid data');
+  // ensure category exists (auto-add)
+  if(!u.data.categories.some(x=>x.name===cat)) u.data.categories.push({name:cat,color:'#8884d8'});
+  u.data.transactions.push({id:genId(), desc, amount:+amount, type, category:cat, date, accountId});
+  $('desc').value=''; $('amount').value=''; $('category').value=''; $('date').value='';
+  saveUser(); renderCategories(); renderTransactions(); renderCharts(); renderAI();
+};
+
+function renderTransactions(){
+  const u=getUser(); const list=$('transactions'); list.innerHTML='';
+  const q=($('searchFilter').value||'').toLowerCase();
+  const ac = u.data.accounts.find(a=>a.id===u.ui.activeAccount);
+  const currency = ac?.currency || 'USD';
+
+  let income=0, expenses=0, mIncome=0, mExpenses=0;
+  const month=new Date().toISOString().slice(0,7);
+
+  const tx = u.data.transactions
+    .filter(t=> t.accountId === u.ui.activeAccount)
+    .filter(t=> !q || t.desc.toLowerCase().includes(q) || t.category.toLowerCase().includes(q))
+    .sort((a,b)=>new Date(b.date)-new Date(a.date));
+
+  tx.forEach(t=>{
+    const li=document.createElement('li');
+    li.innerHTML = `<span>${t.desc} <span class="pill">${t.category}</span> <span class="note">${t.date}</span></span>
+      <span class="${t.type}">${t.type==='income'?'+':'-'}${fmt(t.amount, currency)}</span>
+      <span class="note">${ac?.name||''}</span>
+      <button class="danger" data-del="${t.id}">Delete</button>`;
+    list.appendChild(li);
+
+    if(t.type==='income'){ income+=t.amount; if(t.date.startsWith(month)) mIncome+=t.amount; }
+    else { expenses+=t.amount; if(t.date.startsWith(month)) mExpenses+=t.amount; }
+  });
+
+  $('totalIncome').textContent = fmt(income, currency);
+  $('totalExpenses').textContent = fmt(expenses, currency);
+  $('balance').textContent = fmt(income-expenses, currency);
+  $('mIncome').textContent = fmt(mIncome, currency);
+  $('mExpenses').textContent = fmt(mExpenses, currency);
+  $('mBalance').textContent = fmt(mIncome-mExpenses, currency);
+
+  list.querySelectorAll('button[data-del]').forEach(btn=>{
+    btn.onclick=()=>{
+      const id=btn.getAttribute('data-del');
+      u.data.transactions = u.data.transactions.filter(t=>t.id!==id);
+      saveUser(); renderTransactions(); renderCharts(); renderAI();
+    };
+  });
+}
+$('searchFilter').oninput = ()=> renderTransactions();
+
+/* ========= Charts ========= */
+let charts={expense:null, ie:null, balance:null};
+function renderCharts(){
+  const u=getUser(); const ac=u.data.accounts.find(a=>a.id===u.ui.activeAccount);
+  const currency = ac?.currency || 'USD';
+  const ctx1=$('expenseChart').getContext('2d'), ctx2=$('incomeExpenseChart').getContext('2d'), ctx3=$('balanceChart').getContext('2d');
+
+  const tx = u.data.transactions.filter(t=>t.accountId===u.ui.activeAccount);
+
+  // Pie by category (expenses)
+  const byCat={};
+  tx.filter(t=>t.type==='expense').forEach(t=> byCat[t.category]=(byCat[t.category]||0)+t.amount);
+  const eLabels=Object.keys(byCat), eValues=Object.values(byCat);
+  const colors=eLabels.map(l=>(u.data.categories.find(c=>c.name===l)||{color:'#8884d8'}).color);
+  if(charts.expense) charts.expense.destroy();
+  charts.expense=new Chart(ctx1,{type:'pie',data:{labels:eLabels,datasets:[{data:eValues,backgroundColor:colors}]}});
+
+  // Income vs Expense
+  const totalIncome = tx.filter(t=>t.type==='income').reduce((a,b)=>a+b.amount,0);
+  const totalExpense = tx.filter(t=>t.type==='expense').reduce((a,b)=>a+b.amount,0);
+  if(charts.ie) charts.ie.destroy();
+  charts.ie=new Chart(ctx2,{type:'bar',data:{labels:['Income','Expenses'],datasets:[{label:`Amount (${currency})`,data:[totalIncome,totalExpense]}]},options:{scales:{y:{beginAtZero:true}}}});
+
+  // Balance over time
+  const sorted=[...tx].sort((a,b)=>new Date(a.date)-new Date(b.date));
+  let running=0, labels=[], vals=[];
+  sorted.forEach(t=>{ running += t.type==='income'?t.amount:-t.amount; labels.push(t.date); vals.push(running); });
+  if(charts.balance) charts.balance.destroy();
+  charts.balance=new Chart(ctx3,{type:'line',data:{labels,datasets:[{label:`Balance (${currency})`,data:vals,tension:.25,fill:false} ]},options:{scales:{y:{beginAtZero:true}}}});
+}
+
+/* ========= AI Insights (heuristics) ========= */
+function renderAI(){
+  const u=getUser(); const ac=u.data.accounts.find(a=>a.id===u.ui.activeAccount);
+  const currency = ac?.currency || 'USD';
+  const li = $('aiList'); li.innerHTML='';
+
+  const tx = u.data.transactions.filter(t=>t.accountId===u.ui.activeAccount);
+  if(tx.length===0){ li.innerHTML='<li class="note">Add transactions to see insights.</li>'; return; }
+
+  // Monthly sums for last 6 months
+  const months = [...Array(6)].map((_,i)=>{
+    const d = new Date(); d.setMonth(d.getMonth()-i);
+    return d.toISOString().slice(0,7);
+  }).reverse();
+
+  const mExpense = months.map(m => tx.filter(t=>t.type==='expense' && t.date.startsWith(m)).reduce((a,b)=>a+b.amount,0));
+  const mIncome  = months.map(m => tx.filter(t=>t.type==='income' && t.date.startsWith(m)).reduce((a,b)=>a+b.amount,0));
+
+  // Simple trend: compare last two months
+  const trend = (arr)=> arr.length<2?0: (arr[arr.length-1]-arr[arr.length-2]);
+  const eTrend = trend(mExpense);
+  const iTrend = trend(mIncome);
+
+  // Naive forecast: average of last 3 months + last change
+  const avg = arr => arr.slice(-3).reduce((a,b)=>a+b,0) / Math.max(1, Math.min(3, arr.slice(-3).length));
+  const nextExpense = Math.max(0, avg(mExpense) + eTrend*0.5);
+  const nextIncome  = Math.max(0, avg(mIncome)  + iTrend*0.5);
+
+  // Budget alert
+  const month = new Date().toISOString().slice(0,7);
+  const spentThisMonth = tx.filter(t=>t.type==='expense' && t.date.startsWith(month)).reduce((a,b)=>a+b.amount,0);
+  const budget = ac?.budget||0;
+
+  const topCat = (()=> {
+    const map={}; tx.filter(t=>t.type==='expense').forEach(t=> map[t.category]=(map[t.category]||0)+t.amount);
+    let maxK=null, maxV=0; for(const k in map){ if(map[k]>maxV){maxV=map[k];maxK=k;} }
+    return maxK ? `${maxK} (${fmt(maxV,currency)})` : '—';
+  })();
+
+  const items = [
+    `Projected next-month expenses: <strong>${fmt(nextExpense,currency)}</strong>.`,
+    `Projected next-month income: <strong>${fmt(nextIncome,currency)}</strong>.`,
+    eTrend>0 ? `Expenses are <strong>rising</strong> vs last month by ${fmt(eTrend,currency)}.` :
+               (eTrend<0 ? `Expenses are <strong>falling</strong> vs last month by ${fmt(-eTrend,currency)}.` : `Expenses are flat vs last month.`),
+    iTrend>0 ? `Income is <strong>rising</strong> vs last month by ${fmt(iTrend,currency)}.` :
+               (iTrend<0 ? `Income is <strong>down</strong> vs last month by ${fmt(-iTrend,currency)}.` : `Income is flat vs last month.`),
+    budget>0 ? (spentThisMonth>budget
+                ? `⚠️ Over budget: spent ${fmt(spentThisMonth,currency)} of ${fmt(budget,currency)}.`
+                : `Budget usage: ${fmt(spentThisMonth,currency)} / ${fmt(budget,currency)}.`)
+              : `No monthly budget set for <strong>${ac?.name||'account'}</strong>.`,
+    `Top spending category: <strong>${topCat}</strong>.`
+  ];
+
+  items.forEach(t=>{
+    const liItem=document.createElement('li'); liItem.innerHTML=t; li.appendChild(liItem);
+  });
+}
+
+/* ========= Backup (Export/Import) ========= */
+$('backupBtn').onclick = ()=>{
+  const blob = new Blob([JSON.stringify(users,null,2)], {type:'application/json'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = `smart-ledger-backup-${Date.now()}.json`; a.click(); URL.revokeObjectURL(a.href);
+};
+$('importFile').onchange = (e)=>{
+  const f = e.target.files?.[0]; if(!f) return;
+  const reader = new FileReader();
+  reader.onload = ()=>{
+    try{
+      const json = JSON.parse(reader.result);
+      if(typeof json!=='object') throw 0;
+      users = json; writeUsers(users);
+      toast('Import complete'); if(session && users[session.email]) renderAll();
+    }catch{ toast('Invalid file'); }
+  };
+  reader.readAsText(f);
+};
+
+/* ========= Initial Session Boot ========= */
+function renderAll(){
+  const u=getUser(); if(!u){ $('auth').classList.remove('hidden'); $('app').classList.add('hidden'); return; }
+  applyTheme();
+  $('auth').classList.add('hidden'); $('app').classList.remove('hidden');
+  renderAccounts();
+  renderCategories();
+  renderProfile();
+  renderTransactions();
+  renderCharts();
+  renderAI();
+}
+if(session && users[session?.email]){ $('auth').classList.add('hidden'); $('app').classList.remove('hidden'); renderAll(); }
+
+/* ========= Keyboard niceties ========= */
+document.addEventListener('keydown', (e)=>{
+  if(e.key==='Enter' && document.activeElement && document.activeElement.id==='searchFilter'){
+    e.preventDefault(); renderTransactions();
+  }
+});
+</script>
+</body>
+</html>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
